@@ -4,7 +4,7 @@
   const S = window.SCENARIO;
   const LS_KEY = "pixel-gm:" + S.id;
   const LS_BOITIER = "pixel-gm:boitier:" + S.id;
-  const VERSION_APP = "v2.5.1";
+  const VERSION_APP = "v2.6.0";
 
   const COULEURS = [
     { id: "rouge", nom: "Rouge", hex: "#E30613", texte: "#fff" },
@@ -173,12 +173,22 @@
     const st = stationsBase(), k = affectation(tour)[i];
     return k != null && k < st.length ? st[k] : null;
   }
+  /* Salle : une table fixe par station, ce sont les équipes qui se déplacent. */
+  const numTable = e => { const i = stationsBase().findIndex(x => x.id === e.id); return i >= 0 ? i + 1 : null; };
+  const nomTable = e => { const n = numTable(e); return n ? "Table " + n : "Table de réserve"; };
+  function planSalle() {
+    const st = stationsBase(), n = st.length;
+    const cases = st.map((e, i) => `<div class="ps-t"><span class="ps-n">Table ${i + 1}</span><strong>${e.id}</strong><span>${esc(e.nom)}</span></div>`).join("")
+      + `<div class="ps-t ps-gm"><span class="ps-n">Table ${n + 1}</span><strong>Game master</strong><span>tablette, coups de pouce</span></div>`
+      + `<div class="ps-t ps-res"><span class="ps-n">Table ${n + 2}</span><strong>Réserve</strong><span>E9 Makey Makey s'il reste du temps</span></div>`;
+    return `<div class="plan-salle">${cases}</div>`;
+  }
   function tableauRotation() {
     const p = P(), st = stationsBase(), nb = Math.max(p.equipes.length, st.length), min = Number(R().rotationMin);
     const tete = p.equipes.map(eq => `<th><span class="couleur-pastille" style="background:${couleur(eq.couleur).hex};width:18px;height:18px;display:inline-block;vertical-align:middle"></span> ${esc(eq.nom.replace(/^Équipe /, ""))}</th>`).join("");
     let lignes = "";
     for (let t = 1; t <= nb; t++) {
-      lignes += `<tr><td><strong>Tour ${t}</strong><div class="douce" style="font-size:14px">${(t - 1) * min}–${t * min} min</div></td>${p.equipes.map((eq, i) => { const e = stationDe(i, t); return `<td>${e ? `<strong>${e.id}</strong> <span class="douce">${esc(e.nom)}</span>` : `<span class="douce">pause dossier</span>`}</td>`; }).join("")}</tr>`;
+      lignes += `<tr><td><strong>Tour ${t}</strong><div class="douce" style="font-size:14px">${(t - 1) * min}–${t * min} min</div></td>${p.equipes.map((eq, i) => { const e = stationDe(i, t); return `<td>${e ? `<strong>${nomTable(e)}</strong> <span class="douce">${e.id}</span>` : `<span class="douce">pause dossier</span>`}</td>`; }).join("")}</tr>`;
     }
     return `<table class="liste rotation"><thead><tr><th></th>${tete}</tr></thead><tbody>${lignes}</tbody></table>`;
   }
@@ -186,8 +196,8 @@
   function annoncerTour(t) {
     const p = P(), el = $("#annonce");
     if (!el) return;
-    const lignes = p.equipes.map((eq, i) => { const e = stationDe(i, t); const c = couleur(eq.couleur); const deja = e && eq.resolues.some(r => r.id === e.id); return `<div class="an-l"><span class="an-p" style="background:${c.hex}"></span><strong>${esc(eq.nom)}</strong><span>→ ${e ? `<strong>${e.id}</strong> · ${esc(e.nom)}${deja ? " <em>(déjà résolue : relisez vos indices)</em>" : ""}` : "pause dossier"}</span></div>`; }).join("");
-    el.innerHTML = `<div class="an-boite" data-a="fermerAnnonce"><div class="an-t">On tourne !</div><div class="an-s">Tour ${t} · passez à la station suivante</div><div class="an-lignes">${lignes}</div><div class="an-f">Touchez pour fermer</div></div>`;
+    const lignes = p.equipes.map((eq, i) => { const e = stationDe(i, t); const c = couleur(eq.couleur); const deja = e && eq.resolues.some(r => r.id === e.id); return `<div class="an-l"><span class="an-p" style="background:${c.hex}"></span><strong>${esc(eq.nom)}</strong><span>→ ${e ? `<strong>${nomTable(e)}</strong> · ${e.id} ${esc(e.nom)}${deja ? " <em>(déjà résolue : relisez vos indices)</em>" : ""}` : "pause dossier"}</span></div>`; }).join("");
+    el.innerHTML = `<div class="an-boite" data-a="fermerAnnonce"><div class="an-t">On tourne !</div><div class="an-s">Tour ${t} · levez-vous et changez de table. Le matériel reste sur sa table.</div><div class="an-lignes">${lignes}</div><div class="an-f">Touchez pour fermer</div></div>`;
     el.classList.remove("cache");
     clearTimeout(annonceT); annonceT = setTimeout(() => el.classList.add("cache"), 12000);
   }
@@ -195,7 +205,7 @@
   function annoncerBonus(e) {
     const el = $("#annonce");
     if (!el) return;
-    el.innerHTML = `<div class="an-boite" data-a="fermerAnnonce"><div class="an-t">Nouvelle énigme !</div><div class="an-s">${esc(e.id)} · ${esc(e.nom)} · ${esc(e.domaine)}</div><div class="an-l" style="justify-content:center"><span>Une nouvelle table vient d'ouvrir. Les équipes qui ont fini leur station peuvent y aller, à tour de rôle. Elle rapporte ${PTS.enigme} points.</span></div><div class="an-f">Touchez pour fermer</div></div>`;
+    el.innerHTML = `<div class="an-boite" data-a="fermerAnnonce"><div class="an-t">Nouvelle énigme !</div><div class="an-s">${esc(e.id)} · ${esc(e.nom)} · ${esc(e.domaine)}</div><div class="an-l" style="justify-content:center"><span>La table de réserve vient d'ouvrir. Les équipes qui ont fini leur station peuvent y aller, à tour de rôle. Elle rapporte ${PTS.enigme} points.</span></div><div class="an-f">Touchez pour fermer</div></div>`;
     el.classList.remove("cache");
     clearTimeout(annonceT); annonceT = setTimeout(() => el.classList.add("cache"), 15000);
   }
@@ -499,7 +509,7 @@
           <p class="douce">${express() ? "Format express · " + pl(P().equipes.length, "énigme") + " en parallèle" : actives().length + " stations"} · ${R().dureeEnquete} minutes d'enquête · puis une finale où toutes les équipes devront coopérer.${expert() ? " <strong>Niveau Expert.</strong>" : ""}</p></section>
       </div>
       ${express() ? choixExpressHTML() : ""}
-      ${!express() && Number(R().rotationMin) ? `<section class="pile"><h2>Qui commence où ?</h2><p class="douce" style="margin:0">Toutes les ${R().rotationMin} minutes, la tablette sonne « On tourne ! » : chaque équipe passe à la station suivante.</p>${tableauRotation()}</section>` : ""}
+      ${!express() && Number(R().rotationMin) ? `<section class="pile"><h2>La salle</h2><p class="douce" style="margin:0">Une station par table, le matériel ne bouge pas : ce sont les équipes qui changent de table.</p>${planSalle()}<h2>Qui commence où ?</h2><p class="douce" style="margin:0">Toutes les ${R().rotationMin} minutes, la tablette sonne « On tourne ! » : chaque équipe se lève et va à la table indiquée.</p>${tableauRotation()}</section>` : ""}
       <section class="pile"><h2>Les suspects</h2>${cartesSuspects()}</section>
       <div class="ligne"><button class="btn grand" data-a="lancerEnquete">Lancer l'enquête · ${R().dureeEnquete}:00</button></div>
     </main>`;
@@ -513,7 +523,7 @@
     if (mode === "enquete") {
       const rot = rotation();
       if (express() && eq.enigme) { const e = enigme(eq.enigme), fait = eq.resolues.some(r => r.id === e.id); bas += `<span class="badge-station">Énigme ${e.id} · ${esc(e.nom)}${fait ? " ✓ résolue" : ""}</span>`; }
-      if (rot && !rot.fini) { const e = stationDe(i, rot.tour); bas += `<span class="badge-station">${e ? "Station " + e.id + " · " + esc(e.nom) + (stationFinie(i, rot.tour) ? " ✓ finie" : "") : "Pause : relisez votre dossier"}</span>`; }
+      if (rot && !rot.fini) { const e = stationDe(i, rot.tour); bas += `<span class="badge-station">${e ? nomTable(e) + " · " + e.id + " " + esc(e.nom) + (stationFinie(i, rot.tour) ? " ✓ finie" : "") : "Pause : relisez votre dossier"}</span>`; }
       bas += `<div class="cta">Saisir un code</div>`;
       if (eq.verrouJusqua > now()) verrou = `<div class="verrou" data-verrou="${i}"><span>Clavier bloqué</span><span class="gros" data-reste="${i}">${fmt(eq.verrouJusqua - now())}</span><span style="font-size:15px;font-weight:600">Mauvais code : −${PTS.erreur} points</span></div>`;
     } else if (mode === "accusation") {
@@ -1167,7 +1177,7 @@
       const rot = rotation();
       if (!rot || rot.fini) return;
       if (P().tousFinisA) { avancerTour(); return; }
-      avecCode(() => demander("Passer au tour suivant ?", `Le tour ${rot.tour} s'arrête maintenant (il restait ${fmt(rot.reste)}) et chaque équipe passe à la station suivante. Les tours suivants gardent leur durée.`, "Tourner maintenant", avancerTour));
+      avecCode(() => demander("Passer au tour suivant ?", `Le tour ${rot.tour} s'arrête maintenant (il restait ${fmt(rot.reste)}) et chaque équipe change de table. Les tours suivants gardent leur durée.`, "Tourner maintenant", avancerTour));
     },
     finaleDemarrer() { P().finale.debut = now(); save(); son("fin"); rendre(); },
     finalePause() { const f = P().finale; if (f.pauseDebut) reprendre(f); else pause(f); save(); rendre(); },

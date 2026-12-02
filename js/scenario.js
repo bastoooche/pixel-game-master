@@ -23,7 +23,7 @@ window.SCENARIO = {
   ],
 
   regles: [
-    "Chaque équipe commence à sa station. Quand la tablette sonne « On tourne ! », passez à la station suivante.",
+    "Chaque équipe commence à sa table. Quand la tablette sonne « On tourne ! », levez-vous et allez à la table indiquée : le matériel reste sur sa table, remettez-le en place avant de partir.",
     "Un code à 4 chiffres trouvé ? Venez le saisir ici. Une erreur bloque votre clavier 1 minute.",
     "Bloqués ? Demandez un coup de pouce sur la tablette. Il coûte des points.",
     "Avant de partir, remettez la station comme vous l'avez trouvée."

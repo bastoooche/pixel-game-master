@@ -330,3 +330,8 @@ table.rotation td, table.rotation th { font-size: 16px; }
 .bp-module .module { min-height: 420px; }
 .bp-module .module h3 { font-size: 24px; }
 .bp-module .gros-bouton { width: 240px; height: 240px; }
+.plan-salle { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin: 8px 0 14px; }
+.ps-t { border: 2px solid var(--filet-leger); border-radius: var(--r-md); padding: 10px 14px; display: flex; flex-direction: column; background: #fff; }
+.ps-t .ps-n { font-size: 12px; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; color: var(--rouge); }
+.ps-t strong { font-size: 18px; } .ps-t span:last-child { font-size: 14px; color: var(--encre-douce); }
+.ps-gm { border-color: var(--bleu); } .ps-res { border-style: dashed; }
