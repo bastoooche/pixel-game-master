@@ -4,7 +4,7 @@
   const S = window.SCENARIO;
   const LS_KEY = "pixel-gm:" + S.id;
   const LS_BOITIER = "pixel-gm:boitier:" + S.id;
-  const VERSION_APP = "v2.6.0";
+  const VERSION_APP = "v2.6.1";
 
   const COULEURS = [
     { id: "rouge", nom: "Rouge", hex: "#E30613", texte: "#fff" },
@@ -180,7 +180,7 @@
     const st = stationsBase(), n = st.length;
     const cases = st.map((e, i) => `<div class="ps-t"><span class="ps-n">Table ${i + 1}</span><strong>${e.id}</strong><span>${esc(e.nom)}</span></div>`).join("")
       + `<div class="ps-t ps-gm"><span class="ps-n">Table ${n + 1}</span><strong>Game master</strong><span>tablette, coups de pouce</span></div>`
-      + `<div class="ps-t ps-res"><span class="ps-n">Table ${n + 2}</span><strong>Réserve</strong><span>E9 Makey Makey s'il reste du temps</span></div>`;
+      + `<div class="ps-t ps-res"><span class="ps-n">Table ${n + 2}</span><strong>E9</strong><span>La chaîne humaine (Makey Makey)</span></div>`;
     return `<div class="plan-salle">${cases}</div>`;
   }
   function tableauRotation() {
