@@ -4,7 +4,7 @@
   const S = window.SCENARIO;
   const LS_KEY = "pixel-gm:" + S.id;
   const LS_BOITIER = "pixel-gm:boitier:" + S.id;
-  const VERSION_APP = "v2.6.2";
+  const VERSION_APP = "v2.6.3";
 
   const COULEURS = [
     { id: "rouge", nom: "Rouge", hex: "#E30613", texte: "#fff" },
@@ -652,7 +652,7 @@
         if (r.type === "autre") return `<div class="carte centre"><h3>${r.prop ? "Bon code… mais pas le vôtre" : "Énigme pas jouée aujourd'hui"}</h3><p>${r.prop ? `${esc(r.e.id)} · ${esc(r.e.nom)} est l'énigme de l'${esc(r.prop.nom)} : c'est à elle de saisir son code. Merci pour l'aide !` : "Allez plutôt aider une équipe qui bloque, sans lui donner la réponse."} Pas de pénalité.</p></div><div class="ligne mt" style="justify-content:center"><button class="btn" data-a="fermer">OK</button></div>`;
         if (r.type === "deja") return `<div class="carte centre"><h3>Énigme déjà résolue</h3><p>${esc(r.e.id)} · ${esc(r.e.nom)}. Pas de pénalité, va vers une autre station.</p></div><div class="ligne mt" style="justify-content:center"><button class="btn" data-a="fermer">OK</button></div>`;
         const bonus = r.indices.length > 1 ? `<p class="centre" style="margin:12px 0 0;font-weight:700">Toutes vos énigmes sont résolues : vous gagnez aussi le dernier indice !</p>` : "";
-        const ind = r.indices.length ? bonus + r.indices.map(i => `<div class="carte indice mt"><div class="num">Indice n° ${i.n} · ${esc(i.titre)}</div><p style="font-size:21px;margin:6px 0 0">${esc(i.texte)}</p></div>`).join("") : `<div class="carte mt"><p style="margin:0">Pas de nouvel indice avec cette énigme. Elle rapporte quand même ${PTS.enigme} points.</p></div>`;
+        const ind = r.indices.length ? bonus + r.indices.map(i => `<div class="carte indice mt"><div class="num">Indice n° ${i.n} · ${esc(i.titre)}</div><p style="font-size:21px;margin:6px 0 0">${esc(i.texte)}</p></div>`).join("") + `<p class="centre" style="margin:12px 0 0;font-weight:800;color:var(--bleu)">Le game master vous remet ${r.indices.length > 1 ? "les cartes indices n° " + r.indices.map(i => i.n).join(" et ") : "la carte indice n° " + r.indices[0].n}.</p>` : `<div class="carte mt"><p style="margin:0">Pas de nouvel indice avec cette énigme. Elle rapporte quand même ${PTS.enigme} points.</p></div>`;
         const fi = r.fiche ? `<div class="carte mt" style="border:2px solid var(--bleu)"><div class="num" style="color:var(--bleu)">Pour la finale</div><p style="font-size:19px;margin:6px 0 0">Vous avez gagné votre page du manuel : <strong>${esc(nomsFiches(r.fiche))}</strong>. Allez la chercher auprès de l'animateur et gardez-la secrète.</p></div>` : "";
         return `<div class="centre"><span class="etiquette">Énigme résolue · +${PTS.enigme} points</span><h2 style="margin-top:6px">${esc(r.e.id)} · ${esc(r.e.nom)}</h2></div>${ind}${fi}<div class="ligne mt" style="justify-content:center"><button class="btn grand" data-a="fermer">Compris</button></div>`;
       },
