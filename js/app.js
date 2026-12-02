@@ -4,7 +4,7 @@
   const S = window.SCENARIO;
   const LS_KEY = "pixel-gm:" + S.id;
   const LS_BOITIER = "pixel-gm:boitier:" + S.id;
-  const VERSION_APP = "v2.6.1";
+  const VERSION_APP = "v2.6.2";
 
   const COULEURS = [
     { id: "rouge", nom: "Rouge", hex: "#E30613", texte: "#fff" },
@@ -200,6 +200,16 @@
     el.innerHTML = `<div class="an-boite" data-a="fermerAnnonce"><div class="an-t">On tourne !</div><div class="an-s">Tour ${t} · levez-vous et changez de table. Le matériel reste sur sa table.</div><div class="an-lignes">${lignes}</div><div class="an-f">Touchez pour fermer</div></div>`;
     el.classList.remove("cache");
     clearTimeout(annonceT); annonceT = setTimeout(() => el.classList.add("cache"), 12000);
+  }
+
+  const DELAI_ACCUS_MS = 20000;
+  function annoncerAutoAccus() {
+    const el = $("#annonce"); if (!el) return;
+    clearTimeout(annonceT);
+    el.innerHTML = `<div class="an-boite"><div class="an-t">Toutes les énigmes sont résolues !</div>
+      <div class="an-s">Tous les indices sont débloqués. Passage à l'accusation dans <b id="autoAccusN">${DELAI_ACCUS_MS / 1000}</b> s.</div>
+      <div class="ligne" style="justify-content:center;margin-top:14px"><button class="btn grand" style="background:#fff;color:var(--rouge)" data-a="autoAccusGo">Passer à l'accusation maintenant</button><button class="btn contour" style="color:#fff;border-color:#fff" data-a="autoAccusStop">Rester en enquête</button></div></div>`;
+    el.classList.remove("cache");
   }
 
   function annoncerBonus(e) {
@@ -1153,6 +1163,8 @@
     pauseEnquete() { const t = P().enquete; if (t.pauseDebut) reprendre(t); else pause(t); save(); rendreModal(); rendre(); },
     bonus(d) { P().enquete.bonusMs = (P().enquete.bonusMs || 0) + Number(d.d) * 60000; P().finSonnee = false; save(); toast((Number(d.d) > 0 ? "+" : "−") + Math.abs(d.d) + " minutes"); rendre(); },
     ficheRemise(d) { const eq = P().equipes[Number(d.i)]; eq.ficheRemise = !eq.ficheRemise; save(); rendreModal(); rendre(); },
+    autoAccusGo() { $("#annonce") && $("#annonce").classList.add("cache"); actions.versAccusation(); },
+    autoAccusStop() { avecCode(() => { const p = P(); if (p.autoAccus) p.autoAccus.annule = true; save(); $("#annonce") && $("#annonce").classList.add("cache"); toast("Accusation en attente : menu Animateur → Fin de l'enquête quand vous êtes prêts."); }); },
     versAccusation() { const p = P(); pause(p.enquete); p.phase = "accusation"; save(); fermer(); rendre(); },
     accuser(d) { ouvrir(fenetreAccusation(Number(d.i))); },
     choixSuspect(d) { modal.suspect = Number(d.n); rendreModal(); },
@@ -1170,7 +1182,7 @@
       if (!e) return;
       avecCode(() => demander(`Ajouter ${e.id} · ${e.nom} ?`, "Une annonce prévient les équipes. Son matériel doit être prêt sur une table libre. L'énigme reste dans la partie jusqu'à la fin.", "Ajouter l'énigme", () => {
         const p = P(); p.bonus = p.bonus || []; if (!p.bonus.includes(e.id)) p.bonus.push(e.id);
-        p.toutResoluVu = false; save(); son("fin"); fermer(); rendre(); annoncerBonus(e);
+        p.toutResoluVu = false; p.autoAccus = null; save(); son("fin"); fermer(); rendre(); annoncerBonus(e);
       }));
     },
     tourSuivant() {
@@ -1394,8 +1406,15 @@
         if (express() && r > 0 && !p.toutResoluVu && tousExpressFinis()) {
           p.toutResoluVu = true; save(); son("fin"); toast("Toutes les énigmes sont résolues : tous les indices sont débloqués. Mettez-les en commun, puis passez à l'accusation (menu Animateur).");
         }
+        const toutResolu = p.equipes.length && p.equipes.every(eq => actives().every(e => eq.resolues.some(x => x.id === e.id)));
+        if (toutResolu && r > 0 && !p.autoAccus && !p.enquete.pauseDebut) { p.autoAccus = { a: now() }; save(); son("fin"); annoncerAutoAccus(); }
+        if (p.autoAccus && !p.autoAccus.annule) {
+          const reste = DELAI_ACCUS_MS - (now() - p.autoAccus.a), c = $("#autoAccusN");
+          if (c) c.textContent = Math.max(0, Math.ceil(reste / 1000));
+          if (reste <= 0) { $("#annonce") && $("#annonce").classList.add("cache"); actions.versAccusation(); return; }
+        }
         const rot = rotation(), zr = $("#rot");
-        if (rot) {
+        if (rot && !(p.autoAccus && !p.autoAccus.annule)) {
           const fin = !rot.fini && r > 0 && !p.enquete.pauseDebut && tousFinis(rot);
           if (fin && !p.tousFinisA) { p.tousFinisA = now(); save(); son("ok"); toast("Toutes les équipes ont fini leur station : on tourne dans 20 secondes."); }
           if (!fin && p.tousFinisA) { p.tousFinisA = null; save(); }
