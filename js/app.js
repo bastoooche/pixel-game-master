@@ -4,7 +4,7 @@
   const S = window.SCENARIO;
   const LS_KEY = "pixel-gm:" + S.id;
   const LS_BOITIER = "pixel-gm:boitier:" + S.id;
-  const VERSION_APP = "v2.6.3";
+  const VERSION_APP = "v2.8.0";
 
   const COULEURS = [
     { id: "rouge", nom: "Rouge", hex: "#E30613", texte: "#fff" },
@@ -71,8 +71,17 @@
   const seuilFiche = () => express() ? 1 : R().seuilManuel;
   // Express : chaque équipe choisit une énigme ; tout est fini quand chaque équipe a résolu la sienne
   const tousExpressFinis = () => { const p = P(); return !!p && p.equipes.every(eq => eq.enigme && eq.resolues.some(r => r.id === eq.enigme)); };
-  const versionDe = e => (expert() && e.expert) ? e.expert : e;          // contenu de l'énigme au niveau choisi
+  /* Niveaux : global (Découverte / Expert) ou par équipe et adaptatif (Découverte / Intermédiaire / Expert).
+     Intermédiaire = supports Expert + fiche méthode posée sur la table : même code que l'Expert. */
+  const adaptatif = () => R().niveau === "adaptatif";
+  const NIVEAUX = ["decouverte", "inter", "expert"];
+  const NOM_NIV = { decouverte: "Découverte", inter: "Intermédiaire", expert: "Expert" };
+  const SUPPORT_NIV = { decouverte: "supports Découverte", inter: "supports Expert + fiche méthode", expert: "supports Expert, sans fiche méthode" };
+  const niveauEq = eq => adaptatif() ? (eq && eq.niveau) || R().niveauDepart || "inter" : (expert() ? "expert" : "decouverte");
+  const versionDe = (e, eq) => (niveauEq(eq) !== "decouverte" && e.expert) ? e.expert : e;   // contenu de l'énigme au niveau de l'équipe
+  const expertBoitier = () => expert() || (adaptatif() && !!R().boitierExpert);
   const codeBase = e => versionDe(e).code || e.code;
+  const codesDe = e => [...new Set([codeDe(e), e.code, e.expert && e.expert.code].filter(Boolean))];   // tous les niveaux sont acceptés
   const codeDe = e => (R().codes[e.id] || codeBase(e));
   // Stations de la rotation : figées au lancement de la partie. Énigmes en plus : ajoutées à la volée, hors rotation.
   const stationsBase = () => { const p = P(), ids = p && p.stations ? p.stations : R().actives; return S.enigmes.filter(e => ids.includes(e.id)); };
@@ -81,8 +90,8 @@
   const cachette = () => (R().cachette || "").trim() || S.cachette;
 
   function fichesPour(index, nb) {
-    if (nb === 1) return index === 0 ? (expert() ? ["A", "B", "C", "D", "E"] : ["A", "B", "C", "D"]) : [];
-    if (expert()) {
+    if (nb === 1) return index === 0 ? (expertBoitier() ? ["A", "B", "C", "D", "E"] : ["A", "B", "C", "D"]) : [];
+    if (expertBoitier()) {
       if (nb <= 2) return [["A", "B", "E"], ["C", "D"]][index] || [];
       if (nb === 3) return [["A", "B"], ["C", "E"], ["D"]][index] || [];
       if (nb === 4) return [["A"], ["B"], ["C", "E"], ["D"]][index] || [];
@@ -116,9 +125,10 @@
     const p = P(), min = Number(R().rotationMin) || 0;
     if (!p || !min || !p.enquete.debut || express()) return null;
     const st = stationsBase(), nb = Math.max(p.equipes.length, st.length), dur = min * 60000, e = ecoule(p.enquete);
-    const e2 = e + (p.avanceMs || 0);          // avance cumulée quand un tour est écourté
-    const tour = Math.floor(e2 / dur) + 1;
-    return { tour, nb, dur, reste: dur - (e2 % dur), fini: tour > nb };
+    // Rotation validée à la main : le tour ne change que quand le game master appuie sur « Faire tourner ».
+    const tour = p.tour || 1, debut = p.tourDebutE || 0;
+    const reste = dur - (e - debut);
+    return { tour, nb, dur, reste, fini: tour > nb, ecoule: e - debut };
   }
   /* Une équipe a fini sa station quand elle a trouvé le code de l'énigme de ce tour (ou qu'elle est en pause dossier) */
   function stationFinie(i, tour) {
@@ -130,8 +140,9 @@
   function avancerTour() {
     const p = P(), rot = rotation();
     if (!rot || rot.fini) return;
-    p.avanceMs = (p.avanceMs || 0) + rot.reste + 50;
-    p.tousFinisA = null; save(); tic();
+    adapterNiveaux(rot.tour);
+    p.tour = rot.tour + 1; p.tourDebutE = ecoule(p.enquete); p.tourDebutT = now();
+    p.tousFinisA = null; p.attenteTour = false; save(); tic();
   }
   /* Affectation des stations, tour par tour. Tour 1 : l'équipe i commence à la station i (comme l'affiche).
      Ensuite chaque équipe passe à la station suivante… sauf si elle l'a déjà résolue (code trouvé en avance,
@@ -196,13 +207,54 @@
   function annoncerTour(t) {
     const p = P(), el = $("#annonce");
     if (!el) return;
-    const lignes = p.equipes.map((eq, i) => { const e = stationDe(i, t); const c = couleur(eq.couleur); const deja = e && eq.resolues.some(r => r.id === e.id); return `<div class="an-l"><span class="an-p" style="background:${c.hex}"></span><strong>${esc(eq.nom)}</strong><span>→ ${e ? `<strong>${nomTable(e)}</strong> · ${e.id} ${esc(e.nom)}${deja ? " <em>(déjà résolue : relisez vos indices)</em>" : ""}` : "pause dossier"}</span></div>`; }).join("");
+    const lignes = p.equipes.map((eq, i) => { const e = stationDe(i, t); const c = couleur(eq.couleur); const deja = e && eq.resolues.some(r => r.id === e.id); return `<div class="an-l"><span class="an-p" style="background:${c.hex}"></span><strong>${esc(eq.nom)}</strong><span>→ ${e ? `<strong>${nomTable(e)}</strong> · ${e.id} ${esc(e.nom)} ${pastilleNiv(eq, true)}${deja ? " <em>(déjà résolue : relisez vos indices)</em>" : ""}` : "pause dossier"}</span></div>`; }).join("");
     el.innerHTML = `<div class="an-boite" data-a="fermerAnnonce"><div class="an-t">On tourne !</div><div class="an-s">Tour ${t} · levez-vous et changez de table. Le matériel reste sur sa table.</div><div class="an-lignes">${lignes}</div><div class="an-f">Touchez pour fermer</div></div>`;
     el.classList.remove("cache");
     clearTimeout(annonceT); annonceT = setTimeout(() => el.classList.add("cache"), 12000);
   }
 
   const DELAI_ACCUS_MS = 20000;
+  /* Niveau adaptatif : rapide → on monte d'un niveau ; table non résolue → on descend */
+  function adapterNiveaux(tour) {
+    if (!adaptatif()) return;
+    const p = P(), debutT = p.tourDebutT || p.enquete.debut, seuil = (Number(R().seuilRapide) || 3) * 60000;
+    p.equipes.forEach((eq, i) => {
+      const e = stationDe(i, tour); eq.evol = 0;
+      if (!e) return;
+      const res = eq.resolues.find(r => r.id === e.id);
+      const k = NIVEAUX.indexOf(niveauEq(eq));
+      if (res && res.t >= debutT && res.t - debutT <= seuil && k < 2) { eq.niveau = NIVEAUX[k + 1]; eq.evol = 1; }
+      else if (!res && k > 0) { eq.niveau = NIVEAUX[k - 1]; eq.evol = -1; }
+      else eq.niveau = NIVEAUX[k];
+    });
+    save();
+  }
+  const pastilleNiv = (eq, fleche) => adaptatif() ? `<span class="niv niv-${niveauEq(eq)}">${NOM_NIV[niveauEq(eq)]}${fleche && eq.evol ? (eq.evol > 0 ? " ▲" : " ▼") : ""}</span>` : "";
+
+  /* Alertes sonores et visuelles à 5 minutes et à 1 minute de la fin (tour ou enquête) */
+  function alerteTemps(cle, reste, duree) {
+    const p = P(); p.alertes = p.alertes || {};
+    for (const [m, txt] of [[5, "Plus que 5 minutes"], [1, "Plus qu'une minute !"]]) {
+      const k = cle + "-" + m;
+      if (duree > m * 60000 + 30000 && reste <= m * 60000 && reste > m * 60000 - 15000 && !p.alertes[k]) {
+        p.alertes[k] = 1; save(); son(m === 1 ? "alarme" : "fin"); flash(m === 1);
+        toast((cle === "enq" ? "Enquête : " : "Ce tour : ") + txt.toLowerCase());
+      }
+    }
+  }
+  function flash(fort) {
+    document.body.classList.remove("flash", "flash-fort"); void document.body.offsetWidth;
+    document.body.classList.add(fort ? "flash-fort" : "flash");
+    setTimeout(() => document.body.classList.remove("flash", "flash-fort"), 3200);
+  }
+  function annoncerFinTour(tour) {
+    const el = $("#annonce"); if (!el) return;
+    clearTimeout(annonceT);
+    el.innerHTML = `<div class="an-boite"><div class="an-t">Fin du tour ${tour}</div><div class="an-s">On finit sa phrase, on range la table. Le game master fait tourner quand tout le monde est prêt.</div>
+      <div class="ligne" style="justify-content:center;margin-top:14px"><button class="btn grand" style="background:#fff;color:var(--rouge)" data-a="tourSuivant">Faire tourner les équipes</button><button class="btn contour" style="color:#fff;border-color:#fff" data-a="fermerAnnonce">Encore un instant</button></div></div>`;
+    el.classList.remove("cache");
+  }
+
   function annoncerAutoAccus() {
     const el = $("#annonce"); if (!el) return;
     clearTimeout(annonceT);
@@ -327,7 +379,7 @@
       creeLe: now(),
       equipes: R().equipes.slice(0, nb).map((e, i) => ({
         couleur: e.couleur, nom: e.nom, fiches: fichesPour(i, nb),
-        resolues: [], coups: {}, erreurs: 0, verrouJusqua: 0, ficheRemise: false, accusation: null
+        resolues: [], coups: {}, erreurs: 0, verrouJusqua: 0, ficheRemise: false, accusation: null, niveau: R().niveauDepart || "inter", evol: 0
       })),
       enquete: { debut: null, pauseDebut: null, pauseCumul: 0, bonusMs: 0 },
       finale: { debut: null, pauseDebut: null, pauseCumul: 0, penalites: 0, ouvertA: null },
@@ -356,7 +408,7 @@
   }
   function saisirCode(iEq, code) {
     const p = P(), eq = p.equipes[iEq];
-    const e = actives().find(x => codeDe(x) === code);
+    const e = actives().find(x => (adaptatif() ? codesDe(x) : [codeDe(x)]).includes(code));
     if (e && eq.resolues.some(r => r.id === e.id)) return { type: "deja", e };
     if (e && express() && eq.enigme !== e.id && !(p.bonus || []).includes(e.id)) return { type: "autre", e, prop: p.equipes.find(x => x.enigme === e.id) || null };
     if (!e) {
@@ -364,7 +416,7 @@
       return { type: "faux" };
     }
     const avant = indicesConnus(eq);
-    eq.resolues.push({ id: e.id, t: now() }); save(); son("ok");
+    eq.resolues.push({ id: e.id, t: now(), niveau: niveauEq(eq) }); save(); son("ok");
     const k = eq.resolues.length;
     const nouveaux = [...indicesConnus(eq)].filter(n => !avant.has(n)).sort((x, y) => x - y).map(n => ({ n, ...S.indices[n - 1] }));
     return { type: "ok", e, indices: nouveaux, rang: k, fiche: k === seuilFiche() && eq.fiches.length ? eq.fiches : null };
@@ -442,9 +494,13 @@
       <h1>Réglages</h1>
       <section class="panneau pile"><h2 style="margin:0">Niveau</h2>
         <div class="grille g2">
-          <button class="carte choix ${r.niveau !== "expert" ? "choisi" : ""}" data-a="niveau" data-v="decouverte"><div class="num">Seconde, JPO, grand public</div><strong>Découverte</strong><div class="douce" style="font-size:15px">Énigmes guidées, finale de 10 minutes.</div></button>
+          <button class="carte choix ${r.niveau === "decouverte" || !r.niveau ? "choisi" : ""}" data-a="niveau" data-v="decouverte"><div class="num">Seconde, JPO, grand public</div><strong>Découverte</strong><div class="douce" style="font-size:15px">Énigmes guidées, finale de 10 minutes.</div></button>
           <button class="carte choix ${r.niveau === "expert" ? "choisi" : ""}" data-a="niveau" data-v="expert"><div class="num">Terminale scientifique, 1re année</div><strong>Expert</strong><div class="douce" style="font-size:15px">Calculs, Vigenère, hexadécimal ; finale de 6 minutes, 3 erreurs maximum et un 5e module (loi d'Ohm). Supports « Expert » à imprimer.</div></button>
         </div>
+        <button class="carte choix ${r.niveau === "adaptatif" ? "choisi" : ""}" data-a="niveau" data-v="adaptatif"><div class="num">Groupes hétérogènes, 1re année</div><strong>Par équipe, adaptatif</strong><div class="douce" style="font-size:15px">Chaque équipe a son niveau (Découverte, Intermédiaire, Expert), qui monte si elle va vite et descend si elle bloque. Sur chaque table : supports Découverte, supports Expert et fiche méthode.</div></button>
+        ${r.niveau === "adaptatif" ? `<div class="ligne"><span>Monter d'un niveau si la table est résolue en moins de</span>${[2, 3, 4, 5].map(m => `<button class="btn petit ${Number(r.seuilRapide || 3) === m ? "" : "contour"}" data-a="seuilRapide" data-m="${m}">${m} min</button>`).join("")}</div>
+        <div class="ligne"><span>Niveau de départ par défaut</span>${NIVEAUX.map(n => `<button class="btn petit ${(r.niveauDepart || "inter") === n ? "" : "contour"}" data-a="niveauDefaut" data-v="${n}">${NOM_NIV[n]}</button>`).join("")}</div>
+        <div class="ligne"><span>Finale</span><button class="btn petit ${r.boitierExpert ? "contour" : ""}" data-a="boitierNiv" data-v="0">Boîtier Découverte</button><button class="btn petit ${r.boitierExpert ? "" : "contour"}" data-a="boitierNiv" data-v="1">Boîtier Expert</button></div>` : ""}
         <p class="douce" style="margin:0">Le niveau se règle sur chaque tablette : pensez aussi au boîtier (menu Animateur du boîtier).</p></section>
       <section class="panneau pile"><h2 style="margin:0">Format</h2>
         <div class="grille g2">
@@ -519,6 +575,9 @@
           <p class="douce">${express() ? "Format express · " + pl(P().equipes.length, "énigme") + " en parallèle" : actives().length + " stations"} · ${R().dureeEnquete} minutes d'enquête · puis une finale où toutes les équipes devront coopérer.${expert() ? " <strong>Niveau Expert.</strong>" : ""}</p></section>
       </div>
       ${express() ? choixExpressHTML() : ""}
+      ${adaptatif() ? `<section class="panneau pile"><h2 style="margin:0">Niveau de départ de chaque équipe</h2>
+        <p class="douce" style="margin:0">À chaque changement de table : table résolue en moins de ${R().seuilRapide || 3} min → niveau au-dessus ; table non résolue → niveau en dessous. Découverte = supports Découverte ; Intermédiaire = supports Expert + fiche méthode ; Expert = supports Expert seuls.</p>
+        ${P().equipes.map((eq, i) => `<div class="ligne"><span class="couleur-pastille" style="background:${couleur(eq.couleur).hex}"></span><strong style="min-width:150px">${esc(eq.nom)}</strong>${NIVEAUX.map(n => `<button class="btn petit ${niveauEq(eq) === n ? "" : "contour"}" data-a="niveauDepart" data-i="${i}" data-v="${n}">${NOM_NIV[n]}</button>`).join("")}</div>`).join("")}</section>` : ""}
       ${!express() && Number(R().rotationMin) ? `<section class="pile"><h2>La salle</h2><p class="douce" style="margin:0">Une station par table, le matériel ne bouge pas : ce sont les équipes qui changent de table.</p>${planSalle()}<h2>Qui commence où ?</h2><p class="douce" style="margin:0">Toutes les ${R().rotationMin} minutes, la tablette sonne « On tourne ! » : chaque équipe se lève et va à la table indiquée.</p>${tableauRotation()}</section>` : ""}
       <section class="pile"><h2>Les suspects</h2>${cartesSuspects()}</section>
       <div class="ligne"><button class="btn grand" data-a="lancerEnquete">Lancer l'enquête · ${R().dureeEnquete}:00</button></div>
@@ -533,7 +592,7 @@
     if (mode === "enquete") {
       const rot = rotation();
       if (express() && eq.enigme) { const e = enigme(eq.enigme), fait = eq.resolues.some(r => r.id === e.id); bas += `<span class="badge-station">Énigme ${e.id} · ${esc(e.nom)}${fait ? " ✓ résolue" : ""}</span>`; }
-      if (rot && !rot.fini) { const e = stationDe(i, rot.tour); bas += `<span class="badge-station">${e ? nomTable(e) + " · " + e.id + " " + esc(e.nom) + (stationFinie(i, rot.tour) ? " ✓ finie" : "") : "Pause : relisez votre dossier"}</span>`; }
+      if (rot && !rot.fini) { const e = stationDe(i, rot.tour); bas += `<span class="badge-station">${e ? nomTable(e) + " · " + e.id + " " + esc(e.nom) + (stationFinie(i, rot.tour) ? " ✓ finie" : "") : "Pause : relisez votre dossier"}</span>${adaptatif() ? `<span class="badge-station" data-a="niveauEquipe" data-i="${i}">Niveau ${NOM_NIV[niveauEq(eq)]}${eq.evol ? (eq.evol > 0 ? " ▲" : " ▼") : ""} · changer</span>` : ""}`; }
       bas += `<div class="cta">Saisir un code</div>`;
       if (eq.verrouJusqua > now()) verrou = `<div class="verrou" data-verrou="${i}"><span>Clavier bloqué</span><span class="gros" data-reste="${i}">${fmt(eq.verrouJusqua - now())}</span><span style="font-size:15px;font-weight:600">Mauvais code : −${PTS.erreur} points</span></div>`;
     } else if (mode === "accusation") {
@@ -664,7 +723,7 @@
             <div class="ligne mt"><button class="btn contour" data-a="onglet" data-o="code">Retour</button></div>`;
         }
         const e = enigme(this.choix), n = eq.coups[e.id] || 0;
-        const v = versionDe(e), textes = [...v.coups, "Solution : " + v.solution];
+        const v = versionDe(e, eq), textes = [...v.coups, "Solution : " + v.solution];
         const vus = textes.slice(0, n).map((t, k) => `<div class="carte indice" style="margin-bottom:12px"><div class="num">${k < 2 ? "Coup de pouce " + (k + 1) : "Solution"}</div><p style="font-size:20px;margin:4px 0 0">${esc(t)}</p></div>`).join("");
         const suivant = n < 3 ? `<button class="btn ${this.confirme ? "" : "bleu"}" data-a="voirCoup">${this.confirme ? "Confirmer : −" + COUTS[n] + " points" : (n < 2 ? "Voir le coup de pouce " + (n + 1) : "Voir la solution") + " (−" + COUTS[n] + " pts)"}</button>` : "";
         return `<h3>${esc(e.id)} · ${esc(e.nom)}</h3>${vus || `<p class="douce">Aucun coup de pouce utilisé sur cette énigme.</p>`}
@@ -875,14 +934,14 @@
       lettres, chiffres,
       fils: melange(Object.keys(FILS)), debranche: null,
       bouton: alea(2) === 0 ? "blanc" : ["bleu", "rouge", "vert"][alea(3)],   // le blanc (le plus subtil) sort 1 fois sur 2
-      sequence: Array.from({ length: expert() ? 5 : 3 }, () => SIMON[alea(4)]), prog: 0,
-      expert: expert(), ohm: tirerOhm(), saisieOhm: "", strikes: 0,
-      ok: { A: false, B: false, C: false, D: false, E: !expert() },
+      sequence: Array.from({ length: expertBoitier() ? 5 : 3 }, () => SIMON[alea(4)]), prog: 0,
+      expert: expertBoitier(), ohm: tirerOhm(), saisieOhm: "", strikes: 0,
+      ok: { A: false, B: false, C: false, D: false, E: !expertBoitier() },
       code: "", erreurs: 0, chrono: { debut: null, pauseDebut: null, pauseCumul: 0 }, ouvertA: null
     };
   }
   let B = lire(LS_BOITIER) || nouveauBoitier();
-  if (B.expert === undefined || B.expert !== expert()) B = nouveauBoitier();
+  if (B.expert === undefined || B.expert !== expertBoitier()) B = nouveauBoitier();
   const saveB = () => { if (!window.__razEnCours) ecrire(LS_BOITIER, B); };
   const voyelle = () => /[AEIOU]/.test(B.lettres);
   function filAttendu() {
@@ -1124,9 +1183,12 @@
       r.niveau = d.v; r.codes = {}; r.dureeFinale = d.v === "expert" ? 6 : S.dureeFinale;
       if (r.format === "express") r.dureeEnquete = d.v === "expert" ? 20 : 10;
       save(); B = nouveauBoitier(); saveB(); rendre();
-      toast(d.v === "expert" ? "Niveau Expert : finale de 6 minutes, nouvelle combinaison du boîtier." : "Niveau Découverte : finale de 10 minutes.");
+      toast(d.v === "expert" ? "Niveau Expert : finale de 6 minutes, nouvelle combinaison du boîtier." : d.v === "adaptatif" ? "Niveau par équipe : choisissez le niveau de départ de chaque équipe au briefing." : "Niveau Découverte : finale de 10 minutes.");
     },
-    niveauBoitier() { actions.niveau({ v: expert() ? "decouverte" : "expert" }); fermer(); },
+    seuilRapide(d) { R().seuilRapide = Number(d.m); save(); rendre(); },
+    niveauDefaut(d) { R().niveauDepart = d.v; save(); rendre(); },
+    boitierNiv(d) { R().boitierExpert = d.v === "1"; save(); B = nouveauBoitier(); saveB(); rendre(); },
+    niveauBoitier() { if (adaptatif()) { R().boitierExpert = !R().boitierExpert; save(); B = nouveauBoitier(); saveB(); fermer(); rendre(); return; } actions.niveau({ v: expert() ? "decouverte" : "expert" }); fermer(); },
     resetReglages() { demander("Revenir aux réglages d'origine ?", "Équipes, durées, énigmes cochées et codes reprennent leurs valeurs par défaut.", "Réinitialiser", () => { store.reglages = reglagesParDefaut(); save(); rendre(); }); },
     nbEquipes(d) { R().nbEquipes = Math.max(express() ? 1 : 2, Math.min(express() ? Math.min(6, actives().length) : 6, R().nbEquipes + Number(d.d))); save(); rendre(); },
     animateur() { avecCode(() => ouvrir(fenetreAnimateur())); },
@@ -1185,10 +1247,17 @@
         p.toutResoluVu = false; p.autoAccus = null; save(); son("fin"); fermer(); rendre(); annoncerBonus(e);
       }));
     },
+    niveauEquipe(d) {
+      avecCode(() => {
+        const eq = P().equipes[Number(d.i)], k = NIVEAUX.indexOf(niveauEq(eq));
+        eq.niveau = NIVEAUX[(k + 1) % 3]; eq.evol = 0; save(); rendre(); toast(`${eq.nom} : niveau ${NOM_NIV[eq.niveau]} (${SUPPORT_NIV[eq.niveau]}).`);
+      });
+    },
+    niveauDepart(d) { const eq = P().equipes[Number(d.i)]; eq.niveau = d.v; save(); rendre(); },
     tourSuivant() {
       const rot = rotation();
       if (!rot || rot.fini) return;
-      if (P().tousFinisA) { avancerTour(); return; }
+      if (P().tousFinisA || rot.reste <= 0) { $("#annonce") && $("#annonce").classList.add("cache"); avancerTour(); return; }
       avecCode(() => demander("Passer au tour suivant ?", `Le tour ${rot.tour} s'arrête maintenant (il restait ${fmt(rot.reste)}) et chaque équipe change de table. Les tours suivants gardent leur durée.`, "Tourner maintenant", avancerTour));
     },
     finaleDemarrer() { P().finale.debut = now(); save(); son("fin"); rendre(); },
@@ -1402,6 +1471,7 @@
         el.textContent = fmt(Math.max(0, r));
         el.classList.toggle("alerte", r > 0 && r < 5 * 60000);
         el.classList.toggle("fini", r <= 0);
+        alerteTemps("enq", r, R().dureeEnquete * 60000);
         if (r <= 0 && !p.finSonnee) { p.finSonnee = true; save(); son("alarme"); toast("Temps écoulé ! L'animateur passe à l'accusation."); }
         if (express() && r > 0 && !p.toutResoluVu && tousExpressFinis()) {
           p.toutResoluVu = true; save(); son("fin"); toast("Toutes les énigmes sont résolues : tous les indices sont débloqués. Mettez-les en commun, puis passez à l'accusation (menu Animateur).");
@@ -1416,12 +1486,16 @@
         const rot = rotation(), zr = $("#rot");
         if (rot && !(p.autoAccus && !p.autoAccus.annule)) {
           const fin = !rot.fini && r > 0 && !p.enquete.pauseDebut && tousFinis(rot);
-          if (fin && !p.tousFinisA) { p.tousFinisA = now(); save(); son("ok"); toast("Toutes les équipes ont fini leur station : on tourne dans 20 secondes."); }
+          if (fin && !p.tousFinisA) { p.tousFinisA = now(); save(); son("ok"); toast("Toutes les équipes ont fini leur table : faites tourner quand vous voulez."); }
           if (!fin && p.tousFinisA) { p.tousFinisA = null; save(); }
-          if (fin && now() - p.tousFinisA >= DELAI_TOUR_MS) { avancerTour(); return; }
+          if (!rot.fini && r > 0) {
+            alerteTemps("t" + rot.tour, rot.reste, rot.dur);
+            if (rot.reste <= 0 && !p.attenteTour) { p.attenteTour = true; save(); son("alarme"); flash(true); annoncerFinTour(rot.tour); }
+          }
           if (zr) {
-            zr.textContent = rot.fini ? "Temps libre" : fin ? `Tous ont fini · on tourne dans ${Math.ceil((DELAI_TOUR_MS - (now() - p.tousFinisA)) / 1000)} s` : `Tour ${rot.tour}/${rot.nb} · ${fmt(rot.reste)}`;
-            zr.classList.toggle("tous-finis", fin);
+            const attente = !rot.fini && (rot.reste <= 0 || fin);
+            zr.textContent = rot.fini ? "Temps libre" : attente ? `Tour ${rot.tour}/${rot.nb} · faire tourner ▶` : `Tour ${rot.tour}/${rot.nb} · ${fmt(rot.reste)}`;
+            zr.classList.toggle("tous-finis", attente);
           }
           if (rot.fini && r > 0 && !p.toutResoluVu && p.equipes.every(eq => eq.resolues.length >= actives().length)) {
             p.toutResoluVu = true; save(); son("ok"); toast("Toutes les équipes ont résolu toutes les énigmes : vous pouvez passer à l'accusation (menu Animateur).");

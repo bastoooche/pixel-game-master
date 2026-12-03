@@ -335,3 +335,9 @@ table.rotation td, table.rotation th { font-size: 16px; }
 .ps-t .ps-n { font-size: 12px; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; color: var(--rouge); }
 .ps-t strong { font-size: 18px; } .ps-t span:last-child { font-size: 14px; color: var(--encre-douce); }
 .ps-gm { border-color: var(--bleu); } .ps-res { border-style: dashed; }
+/* Alertes visuelles (-5 min, -1 min, fin de tour) */
+body.flash::after, body.flash-fort::after { content: ""; position: fixed; top: 0; left: 0; right: 0; bottom: 0; pointer-events: none; z-index: 9999; box-shadow: inset 0 0 0 18px var(--rouge); animation: flashA .8s ease-in-out 4; }
+body.flash-fort::after { background: rgba(227, 6, 19, .22); }
+@keyframes flashA { 0%, 100% { opacity: 0; } 50% { opacity: 1; } }
+.niv { display: inline-block; padding: 1px 9px; border-radius: 999px; font-size: .78em; font-weight: 800; margin-left: 6px; vertical-align: middle; }
+.niv-decouverte { background: #E7F4EA; color: #1E6B35; } .niv-inter { background: #FFF1CC; color: #7A5400; } .niv-expert { background: #FDE2E4; color: #A0101B; }
