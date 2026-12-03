@@ -83,10 +83,10 @@ window.SCENARIO = {
     },
     {
       id: "E3", indice: 3, nom: "Le disque de César", domaine: "Cybersécurité", code: "7209", minutes: 8, reference: true,
-      coups: ["La mascotte s'appelle PIXEL. Compte ses lettres.", "Prenez la fiche « Comment utiliser le disque ». Mettez le F de la PETITE roue (dedans) juste sous le A de la GRANDE roue (dehors), puis cherchez chaque lettre du message sur la petite roue et lisez celle du dessus."],
+      coups: ["La mascotte s'appelle PIXEL. Compte ses lettres.", "Prenez la fiche « Comment utiliser le disque ». Mettez le F de la roue ROUGE (dedans) juste sous le A de la roue BLANCHE (dehors), puis cherchez chaque lettre du message sur la roue rouge et lisez la lettre blanche juste au-dessus."],
       solution: "Clé 5 (PIXEL = 5 lettres). XJUY IJZC EJWT SJZK = SEPT DEUX ZERO NEUF. Code 7209.",
       expert: { code: "7209",
-        coups: ["La clé est un mot : PIXEL. Chaque lettre du message a son propre décalage : la 1re avec P, la 2e avec I, la 3e avec X, puis E, L, et on recommence à P. Les espaces ne comptent pas.", "Pour la lettre n° 1 : mettez le P de la roue intérieure sous le A, cherchez H sur la roue intérieure, lisez au-dessus : S. Puis réglez le disque sur I pour la 2e lettre…"],
+        coups: ["La clé est un mot : PIXEL. Chaque lettre du message a son propre décalage : la 1re avec P, la 2e avec I, la 3e avec X, puis E, L, et on recommence à P. Les espaces ne comptent pas.", "Pour la lettre n° 1 : mettez le P de la roue rouge sous le A blanc, cherchez H sur la roue rouge, lisez au-dessus : S. Puis réglez le disque sur I pour la 2e lettre…"],
         solution: "Clé PIXEL, une lettre de clé par lettre du message : HMMX OTCU DPGW KIFU = SEPT DEUX ZERO NEUF. Code 7209." },
       debrief: { fait: "Tu as cassé un chiffrement vieux de 2000 ans.", isen: "En cybersécurité, on apprend pourquoi les chiffrements modernes, eux, ne se cassent pas." }
     },
