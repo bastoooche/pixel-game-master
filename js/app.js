@@ -4,7 +4,7 @@
   const S = window.SCENARIO;
   const LS_KEY = "pixel-gm:" + S.id;
   const LS_BOITIER = "pixel-gm:boitier:" + S.id;
-  const VERSION_APP = "v2.8.1";
+  const VERSION_APP = "v2.9.0";
 
   const COULEURS = [
     { id: "rouge", nom: "Rouge", hex: "#E30613", texte: "#fff" },
@@ -77,7 +77,10 @@
   const NIVEAUX = ["decouverte", "inter", "expert"];
   const NOM_NIV = { decouverte: "Découverte", inter: "Intermédiaire", expert: "Expert" };
   const SUPPORT_NIV = { decouverte: "supports Découverte", inter: "supports Expert + fiche méthode", expert: "supports Expert, sans fiche méthode" };
-  const niveauEq = eq => adaptatif() ? (eq && eq.niveau) || R().niveauDepart || "inter" : (expert() ? "expert" : "decouverte");
+  const niveauParEquipe = () => adaptatif() || express();
+  const niveauDefautEq = () => adaptatif() ? (R().niveauDepart || "inter") : (expert() ? "expert" : "decouverte");
+  const niveauEq = eq => niveauParEquipe() ? (eq && eq.niveau) || niveauDefautEq() : (expert() ? "expert" : "decouverte");
+  const NOM_NIV_JOUEUR = { decouverte: "Débutant", inter: "Intermédiaire", expert: "Expert" };
   const versionDe = (e, eq) => (niveauEq(eq) !== "decouverte" && e.expert) ? e.expert : e;   // contenu de l'énigme au niveau de l'équipe
   const expertBoitier = () => expert() || (adaptatif() && !!R().boitierExpert);
   const codeBase = e => versionDe(e).code || e.code;
@@ -379,7 +382,7 @@
       creeLe: now(),
       equipes: R().equipes.slice(0, nb).map((e, i) => ({
         couleur: e.couleur, nom: e.nom, fiches: fichesPour(i, nb),
-        resolues: [], coups: {}, erreurs: 0, verrouJusqua: 0, ficheRemise: false, accusation: null, niveau: R().niveauDepart || "inter", evol: 0
+        resolues: [], coups: {}, erreurs: 0, verrouJusqua: 0, ficheRemise: false, accusation: null, niveau: niveauDefautEq(), evol: 0
       })),
       enquete: { debut: null, pauseDebut: null, pauseCumul: 0, bonusMs: 0 },
       finale: { debut: null, pauseDebut: null, pauseCumul: 0, penalites: 0, ouvertA: null },
@@ -408,7 +411,7 @@
   }
   function saisirCode(iEq, code) {
     const p = P(), eq = p.equipes[iEq];
-    const e = actives().find(x => (adaptatif() ? codesDe(x) : [codeDe(x)]).includes(code));
+    const e = actives().find(x => (niveauParEquipe() ? codesDe(x) : [codeDe(x)]).includes(code));
     if (e && eq.resolues.some(r => r.id === e.id)) return { type: "deja", e };
     if (e && express() && eq.enigme !== e.id && !(p.bonus || []).includes(e.id)) return { type: "autre", e, prop: p.equipes.find(x => x.enigme === e.id) || null };
     if (!e) {
@@ -561,7 +564,8 @@
         const prise = p.equipes.find((x, j) => j !== i && x.enigme === e.id);
         return `<button class="carte choix ${eq.enigme === e.id ? "choisi" : ""}" data-a="choixExpress" data-i="${i}" data-id="${e.id}" ${prise ? `style="opacity:.45"` : ""}><div class="num">${esc(e.domaine)}</div><strong>${e.id} · ${esc(e.nom)}</strong>${prise ? `<div class="douce" style="font-size:14px">prise par ${esc(prise.nom)}</div>` : ""}</button>`;
       }).join("");
-      return `<div class="pile" style="gap:8px"><div class="ligne"><span class="couleur-pastille" style="background:${c.hex}"></span><strong style="font-size:20px">${esc(eq.nom)}</strong></div><div class="grille" style="grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px">${boutons}</div></div>`;
+      const niv = `<div class="ligne" style="gap:8px"><span class="douce">Votre niveau :</span>${NIVEAUX.map(n => `<button class="btn petit ${niveauEq(eq) === n ? "" : "contour"}" data-a="niveauExpress" data-i="${i}" data-v="${n}">${NOM_NIV_JOUEUR[n]}</button>`).join("")}<span class="douce" style="font-size:14px">→ ${SUPPORT_NIV[niveauEq(eq)]}</span></div>`;
+      return `<div class="pile" style="gap:8px"><div class="ligne"><span class="couleur-pastille" style="background:${c.hex}"></span><strong style="font-size:20px">${esc(eq.nom)}</strong></div>${niv}<div class="grille" style="grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px">${boutons}</div></div>`;
     }).join("");
     return `<section class="panneau pile"><h2 style="margin:0">Format express : chaque équipe choisit son énigme</h2>
       <p class="douce" style="margin:0">Selon vos goûts : électronique, intelligence artificielle, cybersécurité ou informatique. Toutes les équipes jouent en même temps. Une équipe qui a fini va aider une autre, sans lui donner la réponse ; quand chacune a trouvé son code, vous mettez vos indices en commun pour la finale.</p>${lignes}</section>`;
@@ -591,7 +595,7 @@
     let bas = "", verrou = "";
     if (mode === "enquete") {
       const rot = rotation();
-      if (express() && eq.enigme) { const e = enigme(eq.enigme), fait = eq.resolues.some(r => r.id === e.id); bas += `<span class="badge-station">Énigme ${e.id} · ${esc(e.nom)}${fait ? " ✓ résolue" : ""}</span>`; }
+      if (express() && eq.enigme) { const e = enigme(eq.enigme), fait = eq.resolues.some(r => r.id === e.id); bas += `<span class="badge-station">${NOM_NIV_JOUEUR[niveauEq(eq)]} · ${SUPPORT_NIV[niveauEq(eq)]}</span><span class="badge-station">Énigme ${e.id} · ${esc(e.nom)}${fait ? " ✓ résolue" : ""}</span>`; }
       if (rot && !rot.fini) { const e = stationDe(i, rot.tour); bas += `<span class="badge-station">${e ? nomTable(e) + " · " + e.id + " " + esc(e.nom) + (stationFinie(i, rot.tour) ? " ✓ finie" : "") : "Pause : relisez votre dossier"}</span>${adaptatif() ? `<span class="badge-station" data-a="niveauEquipe" data-i="${i}">Niveau ${NOM_NIV[niveauEq(eq)]}${eq.evol ? (eq.evol > 0 ? " ▲" : " ▼") : ""} · changer</span>` : ""}`; }
       bas += `<div class="cta">Saisir un code</div>`;
       if (eq.verrouJusqua > now()) verrou = `<div class="verrou" data-verrou="${i}"><span>Clavier bloqué</span><span class="gros" data-reste="${i}">${fmt(eq.verrouJusqua - now())}</span><span style="font-size:15px;font-weight:600">Mauvais code : −${PTS.erreur} points</span></div>`;
@@ -1252,6 +1256,11 @@
         const eq = P().equipes[Number(d.i)], k = NIVEAUX.indexOf(niveauEq(eq));
         eq.niveau = NIVEAUX[(k + 1) % 3]; eq.evol = 0; save(); rendre(); toast(`${eq.nom} : niveau ${NOM_NIV[eq.niveau]} (${SUPPORT_NIV[eq.niveau]}).`);
       });
+    },
+    niveauExpress(d) {
+      const p = P(); p.equipes[Number(d.i)].niveau = d.v;
+      const MIN = { decouverte: 10, inter: 15, expert: 20 };                  // durée : celle du niveau le plus élevé
+      R().dureeEnquete = Math.max(...p.equipes.map(eq => MIN[niveauEq(eq)])); save(); rendre();
     },
     niveauDepart(d) { const eq = P().equipes[Number(d.i)]; eq.niveau = d.v; save(); rendre(); },
     tourSuivant() {
