@@ -4,7 +4,7 @@
   const S = window.SCENARIO;
   const LS_KEY = "pixel-gm:" + S.id;
   const LS_BOITIER = "pixel-gm:boitier:" + S.id;
-  const VERSION_APP = "v2.9.0";
+  const VERSION_APP = "v2.9.1";
 
   const COULEURS = [
     { id: "rouge", nom: "Rouge", hex: "#E30613", texte: "#fff" },
@@ -74,15 +74,17 @@
   /* Niveaux : global (Découverte / Expert) ou par équipe et adaptatif (Découverte / Intermédiaire / Expert).
      Intermédiaire = supports Expert + fiche méthode posée sur la table : même code que l'Expert. */
   const adaptatif = () => R().niveau === "adaptatif";
+  const inter = () => R().niveau === "inter";
+  const niveauGlobal = () => expert() ? "expert" : inter() ? "inter" : "decouverte";
   const NIVEAUX = ["decouverte", "inter", "expert"];
   const NOM_NIV = { decouverte: "Découverte", inter: "Intermédiaire", expert: "Expert" };
   const SUPPORT_NIV = { decouverte: "supports Découverte", inter: "supports Expert + fiche méthode", expert: "supports Expert, sans fiche méthode" };
   const niveauParEquipe = () => adaptatif() || express();
-  const niveauDefautEq = () => adaptatif() ? (R().niveauDepart || "inter") : (expert() ? "expert" : "decouverte");
-  const niveauEq = eq => niveauParEquipe() ? (eq && eq.niveau) || niveauDefautEq() : (expert() ? "expert" : "decouverte");
+  const niveauDefautEq = () => adaptatif() ? (R().niveauDepart || "inter") : niveauGlobal();
+  const niveauEq = eq => niveauParEquipe() ? (eq && eq.niveau) || niveauDefautEq() : niveauGlobal();
   const NOM_NIV_JOUEUR = { decouverte: "Débutant", inter: "Intermédiaire", expert: "Expert" };
   const versionDe = (e, eq) => (niveauEq(eq) !== "decouverte" && e.expert) ? e.expert : e;   // contenu de l'énigme au niveau de l'équipe
-  const expertBoitier = () => expert() || (adaptatif() && !!R().boitierExpert);
+  const expertBoitier = () => expert() || ((adaptatif() || inter()) && !!R().boitierExpert);
   const codeBase = e => versionDe(e).code || e.code;
   const codesDe = e => [...new Set([codeDe(e), e.code, e.expert && e.expert.code].filter(Boolean))];   // tous les niveaux sont acceptés
   const codeDe = e => (R().codes[e.id] || codeBase(e));
@@ -496,11 +498,13 @@
     return barre(`<button class="btn contour petit" data-a="aller" data-v="accueil">Accueil</button>`) + `<main class="page pile">
       <h1>Réglages</h1>
       <section class="panneau pile"><h2 style="margin:0">Niveau</h2>
-        <div class="grille g2">
+        <div class="grille g3">
           <button class="carte choix ${r.niveau === "decouverte" || !r.niveau ? "choisi" : ""}" data-a="niveau" data-v="decouverte"><div class="num">Seconde, JPO, grand public</div><strong>Découverte</strong><div class="douce" style="font-size:15px">Énigmes guidées, finale de 10 minutes.</div></button>
+          <button class="carte choix ${r.niveau === "inter" ? "choisi" : ""}" data-a="niveau" data-v="inter"><div class="num">Première, Terminale</div><strong>Intermédiaire</strong><div class="douce" style="font-size:15px">Supports « Expert » avec la fiche méthode posée sur chaque table : mêmes énigmes, la démarche est expliquée pas à pas. Finale au choix.</div></button>
           <button class="carte choix ${r.niveau === "expert" ? "choisi" : ""}" data-a="niveau" data-v="expert"><div class="num">Terminale scientifique, 1re année</div><strong>Expert</strong><div class="douce" style="font-size:15px">Calculs, Vigenère, hexadécimal ; finale de 6 minutes, 3 erreurs maximum et un 5e module (loi d'Ohm). Supports « Expert » à imprimer.</div></button>
         </div>
         <button class="carte choix ${r.niveau === "adaptatif" ? "choisi" : ""}" data-a="niveau" data-v="adaptatif"><div class="num">Groupes hétérogènes, 1re année</div><strong>Par équipe, adaptatif</strong><div class="douce" style="font-size:15px">Chaque équipe a son niveau (Découverte, Intermédiaire, Expert), qui monte si elle va vite et descend si elle bloque. Sur chaque table : supports Découverte, supports Expert et fiche méthode.</div></button>
+        ${r.niveau === "inter" ? `<div class="ligne"><span>Finale</span><button class="btn petit ${r.boitierExpert ? "contour" : ""}" data-a="boitierNiv" data-v="0">Boîtier Découverte</button><button class="btn petit ${r.boitierExpert ? "" : "contour"}" data-a="boitierNiv" data-v="1">Boîtier Expert</button></div>` : ""}
         ${r.niveau === "adaptatif" ? `<div class="ligne"><span>Monter d'un niveau si la table est résolue en moins de</span>${[2, 3, 4, 5].map(m => `<button class="btn petit ${Number(r.seuilRapide || 3) === m ? "" : "contour"}" data-a="seuilRapide" data-m="${m}">${m} min</button>`).join("")}</div>
         <div class="ligne"><span>Niveau de départ par défaut</span>${NIVEAUX.map(n => `<button class="btn petit ${(r.niveauDepart || "inter") === n ? "" : "contour"}" data-a="niveauDefaut" data-v="${n}">${NOM_NIV[n]}</button>`).join("")}</div>
         <div class="ligne"><span>Finale</span><button class="btn petit ${r.boitierExpert ? "contour" : ""}" data-a="boitierNiv" data-v="0">Boîtier Découverte</button><button class="btn petit ${r.boitierExpert ? "" : "contour"}" data-a="boitierNiv" data-v="1">Boîtier Expert</button></div>` : ""}
@@ -576,7 +580,7 @@
       <div class="grille g2">
         <section class="panneau pile" style="background:var(--rouge);color:#fff"><div class="mission-tete"><div><span class="etiquette" style="color:#fff">Mission</span><h1 style="color:#fff">${esc(S.titre)}</h1></div><img class="mascotte-mini" src="img/pixel.png" alt="PIXEL"></div>${S.pitch.map(t => `<p style="font-size:20px">${esc(t)}</p>`).join("")}</section>
         <section class="panneau pile"><h2>Les règles</h2><ol style="margin:0;padding-left:24px;font-size:19px">${(express() ? ["Chaque équipe joue l'énigme qu'elle a choisie ci-dessous. Toutes les équipes jouent en même temps.", ...S.regles.slice(1), "Vous avez fini ? Allez aider une autre équipe, sans lui donner la réponse : c'est elle qui saisit son code."] : S.regles).map(t => `<li style="margin-bottom:8px">${esc(t)}</li>`).join("")}</ol>
-          <p class="douce">${express() ? "Format express · " + pl(P().equipes.length, "énigme") + " en parallèle" : actives().length + " stations"} · ${R().dureeEnquete} minutes d'enquête · puis une finale où toutes les équipes devront coopérer.${expert() ? " <strong>Niveau Expert.</strong>" : ""}</p></section>
+          <p class="douce">${express() ? "Format express · " + pl(P().equipes.length, "énigme") + " en parallèle" : actives().length + " stations"} · ${R().dureeEnquete} minutes d'enquête · puis une finale où toutes les équipes devront coopérer.${expert() ? " <strong>Niveau Expert.</strong>" : inter() ? " <strong>Niveau Intermédiaire.</strong>" : ""}</p></section>
       </div>
       ${express() ? choixExpressHTML() : ""}
       ${adaptatif() ? `<section class="panneau pile"><h2 style="margin:0">Niveau de départ de chaque équipe</h2>
@@ -1177,7 +1181,7 @@
     },
     format(d) {
       const r = R(); if (r.format === d.v) return;
-      r.format = d.v; r.dureeEnquete = d.v === "express" ? (r.niveau === "expert" ? 20 : 10) : S.dureeEnquete;
+      r.format = d.v; r.dureeEnquete = d.v === "express" ? ({ expert: 20, inter: 15 }[r.niveau] || 10) : S.dureeEnquete;
       if (d.v === "express" && r.nbEquipes > actives().length) r.nbEquipes = actives().length;
       save(); rendre();
       toast(d.v === "express" ? `Format express : une énigme par équipe, ${r.dureeEnquete} minutes d'enquête.` : "Format complet : rotation de toutes les énigmes, 45 minutes.");
@@ -1185,14 +1189,15 @@
     niveau(d) {
       const r = R(); if (r.niveau === d.v) return;
       r.niveau = d.v; r.codes = {}; r.dureeFinale = d.v === "expert" ? 6 : S.dureeFinale;
-      if (r.format === "express") r.dureeEnquete = d.v === "expert" ? 20 : 10;
+      if (r.format === "express") r.dureeEnquete = { expert: 20, inter: 15 }[d.v] || 10;
+      if (r.format === "express" && P()) P().equipes.forEach(eq => { delete eq.niveau; });
       save(); B = nouveauBoitier(); saveB(); rendre();
-      toast(d.v === "expert" ? "Niveau Expert : finale de 6 minutes, nouvelle combinaison du boîtier." : d.v === "adaptatif" ? "Niveau par équipe : choisissez le niveau de départ de chaque équipe au briefing." : "Niveau Découverte : finale de 10 minutes.");
+      toast(d.v === "expert" ? "Niveau Expert : finale de 6 minutes, nouvelle combinaison du boîtier." : d.v === "inter" ? "Niveau Intermédiaire : supports Expert + fiche méthode sur chaque table." : d.v === "adaptatif" ? "Niveau par équipe : choisissez le niveau de départ de chaque équipe au briefing." : "Niveau Découverte : finale de 10 minutes.");
     },
     seuilRapide(d) { R().seuilRapide = Number(d.m); save(); rendre(); },
     niveauDefaut(d) { R().niveauDepart = d.v; save(); rendre(); },
     boitierNiv(d) { R().boitierExpert = d.v === "1"; save(); B = nouveauBoitier(); saveB(); rendre(); },
-    niveauBoitier() { if (adaptatif()) { R().boitierExpert = !R().boitierExpert; save(); B = nouveauBoitier(); saveB(); fermer(); rendre(); return; } actions.niveau({ v: expert() ? "decouverte" : "expert" }); fermer(); },
+    niveauBoitier() { if (adaptatif() || inter()) { R().boitierExpert = !R().boitierExpert; save(); B = nouveauBoitier(); saveB(); fermer(); rendre(); return; } actions.niveau({ v: expert() ? "decouverte" : "expert" }); fermer(); },
     resetReglages() { demander("Revenir aux réglages d'origine ?", "Équipes, durées, énigmes cochées et codes reprennent leurs valeurs par défaut.", "Réinitialiser", () => { store.reglages = reglagesParDefaut(); save(); rendre(); }); },
     nbEquipes(d) { R().nbEquipes = Math.max(express() ? 1 : 2, Math.min(express() ? Math.min(6, actives().length) : 6, R().nbEquipes + Number(d.d))); save(); rendre(); },
     animateur() { avecCode(() => ouvrir(fenetreAnimateur())); },
