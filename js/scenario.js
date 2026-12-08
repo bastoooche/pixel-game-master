@@ -158,9 +158,9 @@ window.SCENARIO = {
     missions: [
       { n: 1, nom: "Le composant", domaine: "Électronique", couleur: "#E30613" },
       { n: 2, nom: "Le message secret", domaine: "Cybersécurité", couleur: "#003879" },
-      { n: 3, nom: "Les lampes", domaine: "Informatique", couleur: "#6AB87E" }
+      { n: 3, nom: "Les cartes à points", domaine: "Informatique", couleur: "#6AB87E" }
     ],
-    // r = valeur de la résistance en kΩ ; cesar = mot chiffré (mot, décalage) ; bits = 4 lampes
+    // r = valeur de la résistance en kΩ ; cesar = mot chiffré (mot, décalage) ; bits = 4 cartes à points
     variantes: [
       { id: "A", r: 4, mot: "SEPT", cle: 3, bin: 2 },
       { id: "B", r: 6, mot: "TROIS", cle: 5, bin: 9 },
