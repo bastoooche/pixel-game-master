@@ -4,7 +4,7 @@
   const S = window.SCENARIO;
   const LS_KEY = "pixel-gm:" + S.id;
   const LS_BOITIER = "pixel-gm:boitier:" + S.id;
-  const VERSION_APP = "v2.9.2";
+  const VERSION_APP = "v2.9.3";
 
   const COULEURS = [
     { id: "rouge", nom: "Rouge", hex: "#E30613", texte: "#fff" },
@@ -194,7 +194,8 @@
   const nomTable = e => { const n = numTable(e); return n ? "Table " + n : "Table de réserve"; };
   function planSalle() {
     const st = stationsBase(), n = st.length;
-    const cases = st.map((e, i) => `<div class="ps-t"><span class="ps-n">Table ${i + 1}</span><strong>${e.id}</strong><span>${esc(e.nom)}</span></div>`).join("")
+    const coulT = i => { const eq = P() && P().equipes[i]; return (eq ? couleur(eq.couleur) : COULEURS[i] || COULEURS[0]).hex; };   // couleur de la table = couleur de l'équipe qui y démarre
+    const cases = st.map((e, i) => `<div class="ps-t" style="border-color:${coulT(i)}"><span class="ps-n" style="color:${coulT(i)}">Table ${i + 1}</span><strong>${e.id}</strong><span>${esc(e.nom)}</span></div>`).join("")
       + `<div class="ps-t ps-gm"><span class="ps-n">Table ${n + 1}</span><strong>Game master</strong><span>tablette, coups de pouce</span></div>`
       + `<div class="ps-t ps-res"><span class="ps-n">Table ${n + 2}</span><strong>E9</strong><span>La chaîne humaine (Makey Makey)</span></div>`;
     return `<div class="plan-salle">${cases}</div>`;
